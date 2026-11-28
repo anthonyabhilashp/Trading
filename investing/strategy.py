@@ -30,7 +30,7 @@ def load_and_merge_data(symbols):
                 master_list.append(df['Close'].rename(symbol))
     if not master_list:
         sys.exit("❌ Error: No matching historical CSV files found in directory.")
-    return pd.concat(master_list, axis=1).sort_index().ffill().bfill()
+    return pd.concat(master_list, axis=1).sort_index().ffill()
 
 def get_rebalance_dates(start_date, end_date, rebalance_period_months):
     dates = []
@@ -45,6 +45,7 @@ def calculate_momentum(price_df, current_date, top_gainer_for_period):
     try:
         p_now = price_df.loc[:current_date].iloc[-1]
         p_then = price_df.loc[:lookback_date].iloc[-1]
+        p_then = p_then.where(p_then > 0)
         return ((p_now - p_then) / p_then).dropna()
     except IndexError:
         return pd.Series(dtype=float)
@@ -73,9 +74,9 @@ def run_momentum_strategy(start_str, lookback, top_n, uni_file, freq):
     print(f"📌 [CONFIG] Start: {start_date.strftime('%Y-%m-%d')} | Period: {lookback} Mon | Portfolio: {top_n} Stocks | Rebalance Freq: {freq} Month(s)")
     
     for r_date in rebalance_schedule:
-        actual_idx = prices.index.get_indexer([r_date], method='nearest')
-        
-        # FIXED: Extracting the actual raw scalar element using [0] to stop DatetimeIndex array crashes
+        actual_idx = prices.index.get_indexer([r_date], method='bfill')
+        if actual_idx[0] == -1:
+            continue
         actual_date = prices.index[actual_idx[0]]
         print(f"\n📅 --- Rebalance Date: {actual_date.strftime('%Y-%m-%d')} ---")
         
@@ -163,11 +164,14 @@ def run_momentum_strategy(start_str, lookback, top_n, uni_file, freq):
     initial_total_capital = top_n * INITIAL_INVESTMENT_PER_STOCK
     overall_pnl = final_total_value - initial_total_capital
     overall_return_pct = (overall_pnl / initial_total_capital) * 100
+    years = max((end_date - start_date).days / 365.25, 1e-6)
+    cagr_pct = ((final_total_value / initial_total_capital) ** (1.0 / years) - 1.0) * 100
     
     print("-"*60)
     print(f"💵 Initial Total Principal Invested: ₹{initial_total_capital:,.2f}")
     print(f"🚀 Final Portfolio Value Today:     ₹{final_total_value:,.2f}")
     print(f"📊 Net Absolute Return:            ₹{overall_pnl:+,.2f} ({overall_return_pct:+.2f}%)")
+    print(f"📈 CAGR ({years:.2f} yrs):                 {cagr_pct:+.2f}%")
     print("="*60)
 
 if __name__ == "__main__":
@@ -177,6 +181,15 @@ if __name__ == "__main__":
     parser.add_argument("--top_gainer_for_period", type=int, default=12)
     parser.add_argument("--top_n", type=int, default=7)
     parser.add_argument("--rebalance_period_months", type=int, default=3, choices=range(1, 13))
+    parser.add_argument(
+        "--update_data",
+        action="store_true",
+        help="Refresh nifty_list.csv from NSE and download latest prices before running the strategy",
+    )
     args = parser.parse_args()
-    
+
+    if args.update_data:
+        import download
+        download.run_pipeline(universe_file=args.universe_file, skip_mcap=True, refresh_midcap=True)
+
     run_momentum_strategy(args.start_date, args.top_gainer_for_period, args.top_n, args.universe_file, args.rebalance_period_months)

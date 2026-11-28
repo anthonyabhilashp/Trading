@@ -73,10 +73,15 @@ The script uses explicit, self-documenting parameter configuration flags. You ca
 | `--top_gainer_for_period` | `int` | `12` | Historical timeline period in months used to calculate relative returns. |
 | `--top_n` | `int` | `7` | Maximum total active stocks allowed in your compounding portfolio wallet. |
 | `--rebalance_period_months` | `int` | `3` | Rebalance cycle frequency interval in months (Choices range from 1 to 12). |
+| `--update_data` | `flag` | `False` | Refreshes `nifty_list.csv` from NSE's latest NIFTY Midcap 150 list and downloads latest prices before running. |
 
 ### 📋 Running Your Master Combination
 ```bash
+# Offline backtest using local data
 python strategy.py --start_date 2023-10-01 --top_gainer_for_period 14 --top_n 7 --rebalance_period_months 6
+
+# Rebalance day (auto-refreshes NIFTY Midcap 150 constituents + updates prices up to today)
+python strategy.py --update_data --start_date 2023-10-01 --top_gainer_for_period 14 --top_n 7 --rebalance_period_months 6
 ```
 
 ---
